@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time Object Counter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --background: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-primary: #212529;
+            --text-secondary: #6c757d;
+            --border-color: #dee2e6;
+            --button-bg: #6c757d;
+            --button-hover-bg: #5a6268;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            text-align: center;
+            max-width: 700px;
+            width: 100%;
+        }
+
+        h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 0.5rem;
+        }
+
+        p {
+            color: var(--text-secondary);
+            margin-bottom: 2rem;
+        }
+
+        #video {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            max-width: 100%;
+            height: auto;
+            margin-bottom: 1.5rem;
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        #count {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            margin-top: 1rem;
+            padding: 1rem;
+            background-color: var(--background);
+            border-radius: 8px;
+        }
+
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .control-group label {
+            font-weight: 500;
+            min-width: 120px;
+        }
+
+        .control-group input[type="range"] {
+            flex: 1;
+        }
+
+        .control-group span {
+            font-weight: 700;
+            color: var(--text-primary);
+            min-width: 50px;
+        }
+
+        #reset-btn {
+            font-family: 'Inter', sans-serif;
+            padding: 0.75rem 1.5rem;
+            font-size: 1rem;
+            font-weight: 500;
+            cursor: pointer;
+            background-color: var(--button-bg);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            transition: background-color 0.2s ease;
+        }
+
+        #reset-btn:hover {
+            background-color: var(--button-hover-bg);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Real-Time Object Counter</h1>
+        <p>The video stream from your webcam is analyzed to count objects crossing the line.</p>
+        <img id="video" src="/video_feed" width="640" height="480">
+        <div class="stats">
+            <div id="count">0</div>
+            <button id="reset-btn">Reset Count</button>
+        </div>
+        
+        <div class="controls">
+            <h3>Detection Settings</h3>
+            <div class="control-group">
+                <label for="conf-threshold">Confidence:</label>
+                <input type="range" id="conf-threshold" min="0.1" max="0.9" step="0.05" value="0.5">
+                <span id="conf-value">0.5</span>
+            </div>
+            <div class="control-group">
+                <label for="iou-threshold">IoU Threshold:</label>
+                <input type="range" id="iou-threshold" min="0.1" max="0.9" step="0.05" value="0.45">
+                <span id="iou-value">0.45</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const countElement = document.getElementById('count');
+        const resetButton = document.getElementById('reset-btn');
+        const confThreshold = document.getElementById('conf-threshold');
+        const iouThreshold = document.getElementById('iou-threshold');
+        const confValue = document.getElementById('conf-value');
+        const iouValue = document.getElementById('iou-value');
+
+        async function updateCount() {
+            try {
+                const response = await fetch('/count');
+                const data = await response.json();
+                countElement.textContent = data.count;
+            } catch (error) {
+                console.error('Error fetching count:', error);
+            }
+        }
+
+        async function updateDetectionParams() {
+            try {
+                const response = await fetch('/adjust_detection', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        conf_threshold: parseFloat(confThreshold.value),
+                        iou_threshold: parseFloat(iouThreshold.value)
+                    })
+                });
+                const data = await response.json();
+                console.log('Detection parameters updated:', data);
+            } catch (error) {
+                console.error('Error updating detection parameters:', error);
+            }
+        }
+
+        setInterval(updateCount, 1000);
+
+        resetButton.addEventListener('click', async () => {
+            try {
+                await fetch('/reset', { method: 'POST' });
+                updateCount();
+            } catch (error) {
+                console.error('Error resetting count:', error);
+            }
+        });
+
+        // Handle detection parameter changes
+        confThreshold.addEventListener('input', (e) => {
+            confValue.textContent = e.target.value;
+            updateDetectionParams();
+        });
+
+        iouThreshold.addEventListener('input', (e) => {
+            iouValue.textContent = e.target.value;
+            updateDetectionParams();
+        });
+        
+        // Initial count load
+        updateCount();
+    </script>
+</body>
+</html>
